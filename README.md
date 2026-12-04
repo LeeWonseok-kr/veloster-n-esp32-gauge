@@ -2,6 +2,12 @@
 
 A DIY OBD gauge for a 2018 Hyundai Veloster N with a manual transmission. An ESP32-S3 drives a 3.5-inch ILI9488 display to show vehicle data.
 
+## Interactive dashboard preview
+
+[![Simulated gauge in third gear with yellow shift lights](docs/shift-guide-preview.png)](https://leewonseok-kr.github.io/veloster-n-esp32-gauge/)
+
+[Play the driving or neutral demo](https://leewonseok-kr.github.io/veloster-n-esp32-gauge/) to see the shift lights on the 480 × 320 dashboard. Both modes use simulated vehicle data and run in your browser.
+
 ## Photos and video
 
 ![Gauge operating in the vehicle](media/gauge-driving.png)
