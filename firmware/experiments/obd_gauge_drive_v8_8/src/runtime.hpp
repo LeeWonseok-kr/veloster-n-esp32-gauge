@@ -87,7 +87,11 @@ inline OutputPlan planOutputs(const Gauge& gauge, uint32_t now,
     result.phase = CanPhase::Offline;
   }
   if (gauge.pending()) return result;
+#if GAUGE_RPM_ANIMATION
+  result.render = now - lastUi >= (result.phase == CanPhase::Active ? 25u : 50u);
+#else
   result.render = now - lastUi >= 50;
+#endif
   result.status = now - lastStatus >= 1000;
   result.terminal = terminalState(gauge.state()) && !terminalReported;
   return result;

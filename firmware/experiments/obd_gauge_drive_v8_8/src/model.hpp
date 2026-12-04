@@ -25,6 +25,7 @@ struct ReferenceMetadata {
 
 struct Frame {
   DashboardFrame dashboard{};
+  uint8_t shiftLampCount = 0;
   GearConfidence gearConfidence=GearConfidence::None;
   ReferenceMetadata reference{};
   alerts::DataState dataState = alerts::DataState::Waiting;
@@ -73,6 +74,7 @@ inline Frame buildFrame(const Gauge& gauge, uint32_t now) {
 
   if (gauge.fresh(0x0c, now)) {
     const float rpm = std::min(8000.0f, std::max(0.0f, gauge.sample(0x0c).value));
+    frame.shiftLampCount = alerts::shiftLampCount(rpm);
     dashboard.rpmBarPixels = static_cast<uint16_t>(rpm * 480 / 8000);
   }
   if (gauge.pedalPid() && gauge.fresh(gauge.pedalPid(), now)) {
@@ -94,7 +96,8 @@ inline Frame buildFrame(const Gauge& gauge, uint32_t now) {
   else {
     const auto gear=gauge.gearPresentation(now);
     frame.gearConfidence=gear.confidence;
-    if(gear.gear)std::snprintf(dashboard.gearText.data(),dashboard.gearText.size(),"%u",gear.gear);
+    if(gear.neutralEstimate)std::snprintf(dashboard.gearText.data(),dashboard.gearText.size(),"N");
+    else if(gear.gear)std::snprintf(dashboard.gearText.data(),dashboard.gearText.size(),"%u",gear.gear);
   }
 
   if (gauge.fresh(0x83, now)) {

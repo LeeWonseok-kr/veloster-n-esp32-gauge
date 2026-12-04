@@ -12,7 +12,7 @@ inline bool observedNotReverse(float raw) {return raw==1 || raw==5;}
 // Permit ratio estimation only; this does not decode bit08, neutral or 0F.
 inline bool forwardEstimationAllowed(float raw) {return observedNotReverse(raw) || raw==13;}
 enum class GearConfidence { None, Candidate, Held, Confirmed };
-struct GearPresentation { unsigned gear=0; GearConfidence confidence=GearConfidence::None; };
+struct GearPresentation { unsigned gear=0; GearConfidence confidence=GearConfidence::None; bool neutralEstimate=false; };
 inline const char* gearConfidenceName(GearConfidence c) {
   switch(c) {
     case GearConfidence::Candidate:return "CANDIDATE";

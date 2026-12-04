@@ -21,6 +21,15 @@ inline ShiftState shiftState(float rpm, bool fresh, unsigned threshold=GAUGE_SHI
   return rpm>=threshold ? ShiftState::Shift : ShiftState::Ready;
 }
 
+// Ten half-lamps relative to the configured shift point; the final pair fills at -100 and 0 RPM.
+inline constexpr int kLampLeadRpm[] = {1900,1650,1400,1150,900,650,400,200,100,0};
+inline uint8_t shiftLampCount(float rpm) {
+  uint8_t count = 0;
+  for (int lead : kLampLeadRpm)
+    if (GAUGE_SHIFT_RPM > lead && rpm >= GAUGE_SHIFT_RPM - lead) ++count;
+  return count;
+}
+
 inline const char* dataLabel(DataState state) {
   switch(state) {
     case DataState::Receiving:return "DATA RX";

@@ -30,10 +30,21 @@ The photo and video are the original files supplied by the owner. The photo show
 | Oil temperature | Reference reading derived from an observed extended diagnostic response |
 | Tire pressures and temperatures | Reference readings from extended TPMS responses; wheel mapping, conversion, and sensor update latency have validation limits |
 | Forward gear | Estimated from the RPM-to-speed ratio; not a confirmed gear position sensor reading |
+| Neutral | `N EST` at zero speed with a recent recognized non-reverse response, or during qualifying coasting. First gear with the clutch down can look identical at a stop. |
 | Reverse | Based on an observed diagnostic response candidate |
 | Brake | ON/OFF reference indication, not hydraulic pressure in bar |
 
-Unconfirmed neutral, continuous clutch position, brake pressure, and driving mode data are not presented as supported features. The tire size used for gear estimation is **235/35 R19**.
+Continuous clutch position, brake pressure, and driving mode data are not presented as supported features. The tire size used for gear estimation is **235/35 R19**.
+
+## Shift guide
+
+The startup sweep and live dashboard share ten shift-light segments. The full gear cell flashes in sync with the lamps, including when the display reads `N EST`. The underline on the RPM scale marks the three color bands. Red diagonal stripes start at 6,900 RPM.
+
+| Color | Segment thresholds (RPM) | Time on | Time off |
+|---|---|---:|---:|
+| White | 5,000 / 5,250 / 5,500 / 5,750 | 650 ms | 120 ms |
+| Yellow | 6,000 / 6,250 / 6,500 / 6,700 | 480 ms | 120 ms |
+| Red | 6,800 / 6,900 | 220 ms | 120 ms |
 
 ## Wiring
 
@@ -43,10 +54,10 @@ See the [wiring notes](docs/wiring.md) for connections and power conditions. Thi
 
 ## No-sleep release
 
-[Download v2026.11.02-nosleep-ready](https://github.com/LeeWonseok-kr/veloster-n-esp32-gauge/releases/tag/v2026.11.02-nosleep-ready) · [Source and flashing instructions](firmware/README.md)
+[Download v2026.12.03-shift-guide](https://github.com/LeeWonseok-kr/veloster-n-esp32-gauge/releases/tag/v2026.12.03-shift-guide) · [Source and flashing instructions](firmware/README.md)
 
 This release removes automatic sleep and ignition wake detection. CAN acquisition runs during a 6.6-second startup sweep. The display then switches to live data once the required fields are ready, with a 15-second upper bound for unavailable readings. See the firmware instructions for the exact readiness criteria. **Disconnect power when parked: this version does not save parking battery power.** Faults and STOP still halt requests without automatic retries.
 
 ## Verification and remaining validation
 
-Host readiness and renderer tests passed, including missing-data timeout, STOP and timer wrap. The development-board build and USB flash verification passed. The uploaded application SHA256 is `0d713dea0aa5e32fe7dcce3875a6cb477474fa65f8a4d1592917719c9ba35242`. Actual startup-to-live timing in the vehicle remains unverified for this revision. The supplied media predates this change and does not validate it. Boost, tire and temperature comparisons against factory displays retain their existing limitations.
+Host display tests cover all ten RPM thresholds, flash timing, the neutral estimate at zero speed and the startup-to-live transition. The ESP32-S3 build passed. The application flashed over USB on December 3, 2026 has SHA-256 `3c6fe8fe25e8348261bc9f52d0676b54ed280a3334bdf06f081a344318b6e362`. The supplied photo and video show an earlier firmware version. In-car visibility and timing for this revision still need to be checked.

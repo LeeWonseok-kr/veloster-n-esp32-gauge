@@ -30,7 +30,11 @@ bool TftDashboard::begin() {
   for(int x:{154,302,396,438})tft_.drawFastVLine(x,72,183,dim);
   for(int y:{132,193})tft_.drawFastHLine(303,y,93,dim);
   for(int x:{160,320})tft_.drawFastVLine(x,256,46,dim);
+#if GAUGE_RPM_ANIMATION
+  text("x1000",24,20,1,gray,42);
+#else
   text("RPM x1000",48,1,1,gray,94);
+#endif
   for(int i=1;i<=8;++i){char label[2]={static_cast<char>('0'+i),0};
     const int x=4+i*59;text(label,std::min(470,x),14,2,TFT_WHITE,20);
     tft_.drawFastVLine(std::min(475,x),32,5,gray);}
@@ -102,26 +106,77 @@ void TftDashboard::text(const char* value,int x,int y,int font,uint16_t color,in
 }
 
 void TftDashboard::rpm(const DashboardFrame& d) {
-  tft_.fillRect(4,39,472,25,TFT_BLACK);
-  tft_.fillRect(4,39,472,25,dim);
   const int filled=std::min<unsigned>(480,d.rpmBarPixels)*472/480;
   const int yellow=config::kRpmYellowStart*472/8000,red=config::kRpmRedStart*472/8000;
+#if GAUGE_RPM_ANIMATION
+  tft_.fillRect(4,39,red,25,dim);
+#else
+  tft_.fillRect(4,39,472,25,dim);
+#endif
   if(filled>0)tft_.fillRect(4,39,std::min(filled,yellow),25,TFT_CYAN);
   if(filled>yellow)tft_.fillRect(4+yellow,39,std::min(filled,red)-yellow,25,TFT_YELLOW);
+#if GAUGE_RPM_ANIMATION
+  const int oldFill=std::min<unsigned>(480,previous_.dashboard.rpmBarPixels)*472/480;
+  if (!hasPrevious_ || std::max(filled,red)!=std::max(oldFill,red)) {
+    const int width=472-red;
+    tft_.fillRect(4+red,39,width,25,TFT_BLACK);
+    if (filled>red) tft_.fillRect(4+red,39,filled-red,25,0x7800);
+    for (int row=0;row<25;++row) {
+      for (int x=-(row%12);x<width;x+=12) {
+        const int left=std::max(0,x),end=std::min(width,x+3);
+        if (end>left) tft_.fillRect(4+red+left,39+row,end-left,1,TFT_RED);
+      }
+    }
+  }
+  if (!hasPrevious_) {
+    const auto lampX=[](unsigned i) {
+      return 4+std::max(0,GAUGE_SHIFT_RPM-gaugev4::alerts::kLampLeadRpm[i])*472/8000;
+    };
+    const int first=lampX(0),warn=lampX(4),urgent=lampX(8);
+    tft_.fillRect(first,65,warn-first,2,TFT_WHITE);
+    tft_.fillRect(warn,65,urgent-warn,2,TFT_YELLOW);
+    tft_.fillRect(urgent,65,476-urgent,2,TFT_RED);
+  }
+#else
   if(filled>red)tft_.fillRect(4+red,39,filled-red,25,TFT_RED);
-  // Static red-zone reference is distinct from the received-RPM fill.
   tft_.fillRect(4+red,65,472-red,2,TFT_RED);
+#endif
   if(!hasPrevious_ || !gaugev4::kDriveUi)push(4,39,472,28);
   else {
     const int old=std::min<unsigned>(480,previous_.dashboard.rpmBarPixels)*472/480;
     if(old!=filled)push(4+std::min(old,filled),39,std::abs(old-filled),25);
   }
-  if(!hasPrevious_ || d.rpmText!=previous_.dashboard.rpmText) {
-    // Numeric RPM is independent of the gear glyph and its reference label.
-    tft_.fillRect(180,205,96,26,TFT_BLACK);
-    text(d.rpmText.data(),228,205,4,missing(d.rpmText)?gray:TFT_WHITE,94);
-    push(180,205,96,26);
+}
+
+void TftDashboard::gearCell(const DashboardFrame& d,uint16_t bg,bool whole) {
+  const auto& old=previous_.dashboard;
+  const bool light=bg==TFT_WHITE || bg==TFT_YELLOW;
+  const uint16_t ink=light ? TFT_BLACK : TFT_WHITE;
+  const uint16_t caption=bg==TFT_BLACK ? gray : ink;
+  if(whole) {
+    tft_.fillRect(155,72,147,183,bg);
+    text("RPM",228,195,1,caption,96,bg);
   }
+  if(whole || !hasPrevious_ || d.rpmText!=old.rpmText) {
+    if(!whole)tft_.fillRect(180,205,96,26,bg);
+    text(d.rpmText.data(),228,205,4,missing(d.rpmText)?caption:ink,94,bg);
+    if(!whole)push(180,205,96,26);
+  }
+  const bool reverse=d.gearText[0]=='R',neutral=d.gearText[0]=='N';
+  if(whole || !hasPrevious_ || d.gearText!=old.gearText) {
+    if(!whole)tft_.fillRect(155,116,147,78,bg);
+    const bool letter=reverse || neutral;
+    tft_.setTextSize(letter?3:1);
+    text(d.gearText.data(),228,116,letter?4:8,bg!=TFT_BLACK?ink:missing(d.gearText)?gray:orange,140,bg);
+    tft_.setTextSize(1);
+    if(!whole)push(155,116,147,78);
+  }
+  if(whole || !hasPrevious_ || reverse!=(old.gearText[0]=='R') || neutral!=(old.gearText[0]=='N')) {
+    if(!whole)tft_.fillRect(155,235,147,16,bg);
+    text(gaugev4::kDriveUi ? (reverse?"R REF":neutral?"N EST":"GEAR EST") : "GEAR",228,235,2,caption,138,bg);
+    if(!whole)push(155,235,147,16);
+  }
+  if(whole)push(155,72,147,183);
 }
 void TftDashboard::wheel(int x,int y,const std::array<char,8>& psi,
                           const std::array<char,8>& temp,bool valid,bool pressureChanged,bool temperatureChanged) {
@@ -203,7 +258,7 @@ void TftDashboard::footer(const gaugev4::model::Frame& f) {
   using namespace gaugev4::alerts;
   tft_.fillRect(0,303,480,17,TFT_BLACK);
   if(drawingSweep_){
-    text(sweep_.waiting(millis())?"WAITING FOR DATA - DEMO":"STARTUP DEMO",240,307,1,TFT_CYAN,470);
+    text(drawingWait_?"WAITING FOR DATA - DEMO":"STARTUP DEMO",240,307,1,TFT_CYAN,470);
     tft_.fillRect(4,68,472,2,TFT_BLACK);
     push(0,303,480,17);push(4,68,472,2);statusDirty_=false;return;
   }
@@ -250,6 +305,59 @@ gaugev4::model::Frame TftDashboard::nextSlice(const gaugev4::model::Frame& incom
   }
   return f;
 }
+#if GAUGE_RPM_ANIMATION
+namespace {
+constexpr uint16_t shiftColors[]={TFT_WHITE,TFT_WHITE,TFT_YELLOW,TFT_YELLOW,TFT_RED};
+constexpr uint16_t shiftTipColor(int count) {
+  return count > 0 ? shiftColors[(count-1)/2] : TFT_BLACK;
+}
+}
+void TftDashboard::shiftLamps(uint8_t count, uint32_t now) {
+  constexpr uint16_t offMs=120;
+  const uint16_t onMs=count==0 ? 0 : count<=4 ? 650 : count<=8 ? 480 : 220;
+  bool lit=lampPattern_>0;
+  if (!hasPrevious_ || !onMs || !shiftOnMs_ || (lit && onMs!=shiftOnMs_)) {
+    shiftStarted_=now;
+    lit=onMs!=0;
+  } else if (!lit && now-shiftStarted_>=offMs) {
+    shiftStarted_+=offMs;
+    lit=true;
+  }
+  if (lit) {
+    const uint32_t offset=(now-shiftStarted_)%(onMs+offMs);
+    lit=offset<onMs;
+    shiftStarted_=now-(lit ? offset : offset-onMs);
+  }
+  shiftOnMs_=onMs;
+  const int pattern=lit ? count : 0;
+  if (hasPrevious_ && pattern == lampPattern_) return;
+  lampPattern_ = pattern;
+
+  for (int i=0;i<10;++i) {
+    const int group=i/2;
+    const int x=4+95*group+47*(i%2);
+    const uint16_t color=i<pattern ? shiftColors[group] : 0x2104;
+    tft_.fillRoundRect(x,1,44,11,3,color);
+  }
+  push(4,1,471,11);
+}
+
+uint16_t TftDashboard::smoothRpmBar(uint16_t target, uint32_t now, bool reset) {
+  constexpr uint32_t duration = 75;
+  if (reset) {
+    barOrigin_ = barTarget_ = target;
+    barStarted_ = now;
+  } else if (target != barTarget_) {
+    barOrigin_ = previous_.dashboard.rpmBarPixels;
+    barTarget_ = target;
+    barStarted_ = now - std::min<uint32_t>(25, now - lastBarFrame_);
+  }
+  lastBarFrame_ = now;
+  const int elapsed = std::min<uint32_t>(now - barStarted_, duration);
+  return barOrigin_ + (int(barTarget_) - int(barOrigin_)) * elapsed / int(duration);
+}
+#endif
+
 void TftDashboard::render(const gaugev4::model::Frame& incoming) {
   if(!begun_)return;
   auto source=incoming;
@@ -264,25 +372,25 @@ void TftDashboard::render(const gaugev4::model::Frame& incoming) {
   drawingWait_=waiting;
   if(demo)source=sweep_.frame(millis());
 #endif
-  const auto f=nextSlice(source);
+  auto f=nextSlice(source);
+  uint16_t gearBackground=TFT_BLACK;
+  bool refreshGearCell=false;
+#if GAUGE_RPM_ANIMATION
+  const uint32_t now = millis();
+  const bool live = !drawingSweep_ && !missing(f.dashboard.rpmText) &&
+                    f.dataState != gaugev4::alerts::DataState::Off;
+  f.dashboard.rpmBarPixels = smoothRpmBar(f.dashboard.rpmBarPixels, now,
+      !live || !hasPrevious_ || missing(previous_.dashboard.rpmText));
+  const bool showLamps = (live || drawingSweep_) &&
+      (f.shift == gaugev4::alerts::ShiftState::Ready || f.shift == gaugev4::alerts::ShiftState::Shift);
+  const uint16_t previousBackground=shiftTipColor(lampPattern_);
+  shiftLamps(showLamps ? f.shiftLampCount : 0, now);
+  gearBackground=shiftTipColor(lampPattern_);
+  refreshGearCell=!hasPrevious_ || gearBackground!=previousBackground;
+#endif
   const auto& d=f.dashboard;const auto& p=previous_.dashboard;
   if(!hasPrevious_ || d.rpmBarPixels!=p.rpmBarPixels || d.rpmText!=p.rpmText)rpm(d);
-  // Confidence remains in diagnostics, not in digit brightness. Repainting an
-  // unchanged digit on Candidate/Held/Confirmed transitions caused pulsing.
-  if(!hasPrevious_ || d.gearText!=p.gearText) {
-    tft_.fillRect(155,116,147,78,TFT_BLACK);
-    const bool reverse=d.gearText[0]=='R';
-    // Font8 only contains digits/punctuation. Use enlarged alphabetic font4 for R.
-    tft_.setTextSize(reverse?3:1);
-    text(d.gearText.data(),228,116,reverse?4:8,missing(d.gearText)?gray:orange,140);
-    tft_.setTextSize(1);
-    push(155,116,147,78);
-    if(!hasPrevious_ || reverse!=(p.gearText[0]=='R')) {
-      tft_.fillRect(155,235,147,16,TFT_BLACK);
-      text(gaugev4::kDriveUi ? (reverse?"R REF":"GEAR EST") : "GEAR",228,235,2,gray,138);
-      push(155,235,147,16);
-    }
-  }
+  gearCell(d,gearBackground,refreshGearCell);
   if(!hasPrevious_ || d.accelText!=p.accelText)pedal(d.accelText);
   if(!hasPrevious_ || d.boostText!=p.boostText || d.boostValid!=p.boostValid ||
       d.boostEndpointPixels!=p.boostEndpointPixels || d.boostZeroPixels!=p.boostZeroPixels)boost(d);

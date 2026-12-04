@@ -38,6 +38,11 @@ class Sweep {
    auto number=[q](auto& field,float low,float high,const char* fmt="%.0f"){
      std::snprintf(field.data(),field.size(),fmt,static_cast<double>(low+(high-low)*q));
    };
+#if GAUGE_RPM_ANIMATION
+   const float demoRpm=8000*q;
+   f.shift=alerts::shiftState(demoRpm,true);
+   f.shiftLampCount=alerts::shiftLampCount(demoRpm);
+#endif
    number(d.rpmText,0,8000); d.rpmBarPixels=static_cast<uint16_t>(480*q);
    number(d.speedText,0,300); number(d.accelText,0,100);
    number(d.boostText,-1,2,"%.2f"); d.boostValid=true;

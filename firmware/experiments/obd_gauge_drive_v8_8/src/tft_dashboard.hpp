@@ -16,6 +16,7 @@ class TftDashboard final {
   void setTrialRate(unsigned hz);
  private:
   void text(const char* value,int x,int y,int font,uint16_t color,int width,uint16_t background=TFT_BLACK);
+  void gearCell(const DashboardFrame& frame,uint16_t bg,bool whole);
   void rpm(const DashboardFrame& frame);
   void wheel(int x,int y,const std::array<char,8>& psi,const std::array<char,8>& temp,bool valid,bool pressureChanged,bool temperatureChanged);
   void temperature(int y,const char* label,const std::array<char,8>& value);
@@ -35,4 +36,12 @@ class TftDashboard final {
   gaugev4::startup::Sweep sweep_;
   bool drawingSweep_{false};
   bool drawingWait_{false};
+#if GAUGE_RPM_ANIMATION
+  void shiftLamps(uint8_t count, uint32_t now);
+  int lampPattern_ = -1;
+  uint16_t shiftOnMs_ = 0;
+  uint16_t smoothRpmBar(uint16_t target, uint32_t now, bool reset);
+  uint16_t barOrigin_{0}, barTarget_{0};
+  uint32_t barStarted_{0}, lastBarFrame_{0}, shiftStarted_{0};
+#endif
 };

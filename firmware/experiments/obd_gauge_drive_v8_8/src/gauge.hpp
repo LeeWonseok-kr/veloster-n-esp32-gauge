@@ -4,6 +4,9 @@
 #include "tpms.hpp"
 #include "tx_guard.hpp"
 #include "drive_gear.hpp"
+#if GAUGE_MOVING_GEAR
+#include "moving_gear.hpp"
+#endif
 
 #include <cstring>
 
@@ -599,7 +602,11 @@ class Gauge {
   bool known_[3]{};
   Sample samples_[12]{};
   Counters profileCounters_[6]{};
+#if GAUGE_MOVING_GEAR
+  MovingGear gear_{};
+#else
   DriveGear gear_{};
+#endif
   bool haveReverseTx_=false;
   uint32_t lastReverseTx_=0;
   Timing timings_[256]{};
