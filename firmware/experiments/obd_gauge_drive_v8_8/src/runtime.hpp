@@ -160,7 +160,7 @@ class BoundedLogger {
         line, sizeof(line),
         "STATUS v=%u state=%s req=%lu resp=%lu fc=%lu rpm=%s coolant=%s speed=%s intake=%s ecu_v=%s boost=%s oil_ref=%s oil_verified=0 pedal=%s errors=%lu failed=%lu missed=%lu overrun=%lu tx_err=%lu rx_err=%lu"
 #if GAUGE_NO_SLEEP_CEREMONY
-        " variant=%s pressure_disabled=1 brake_ref=%s brake_verified=0 build=20261102_r9_nosleep\n",
+        " variant=%s pressure_disabled=1 brake_ref=%s brake_verified=0 build=20261216_thermal\n",
 #elif GAUGE_SLEEP_VARIANT
         " variant=%s pressure_disabled=1 brake_ref=%s brake_verified=0 build=20261027_r8_sleep\n",
 #else

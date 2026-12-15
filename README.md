@@ -4,9 +4,7 @@ A DIY OBD gauge for a 2018 Hyundai Veloster N with a manual transmission. An ESP
 
 ## Interactive dashboard preview
 
-[![Simulated gauge in third gear with yellow shift lights](docs/shift-guide-preview.png)](https://leewonseok-kr.github.io/veloster-n-esp32-gauge/)
-
-[Play the driving or neutral demo](https://leewonseok-kr.github.io/veloster-n-esp32-gauge/) to see the shift lights on the 480 × 320 dashboard. Both modes use simulated vehicle data and run in your browser.
+[Open the thermal HUD demo](https://leewonseok-kr.github.io/veloster-n-esp32-gauge/) and choose a full drive, startup sweep, warm-up, tire temperatures, shift lights, intake temperature or thermal recovery. The browser uses simulated readings and accelerated timing. [Earlier driving and neutral demos](https://leewonseok-kr.github.io/veloster-n-esp32-gauge/shift-guide.html) remain available.
 
 ## Photos and video
 
@@ -31,7 +29,7 @@ The photo and video are the original files supplied by the owner. The photo show
 |---|---|
 | RPM and vehicle speed | Combined queries for standard OBD PIDs `0C` and `0D` |
 | ACC | Accelerator pedal PID normalized from raw 38–213 to 0–100%; not throttle plate position |
-| REL boost | `(MAP − BARO) / 100 + 0.60` bar, with MAP and BARO in kPa. The owner-selected display offset is not a verified match to the factory boost gauge |
+| REL boost | `(MAP − BARO) / 100` bar using kPa. Both the number and bar show signed gauge pressure without an added offset |
 | Coolant, intake temperature, ECU voltage | Supported ECU readings. ECU voltage is not an independent measurement at the battery terminals |
 | Oil temperature | Reference reading derived from an observed extended diagnostic response |
 | Tire pressures and temperatures | Reference readings from extended TPMS responses; wheel mapping, conversion, and sensor update latency have validation limits |
@@ -42,9 +40,16 @@ The photo and video are the original files supplied by the owner. The photo show
 
 Continuous clutch position, brake pressure, and driving mode data are not presented as supported features. The tire size used for gear estimation is **235/35 R19**.
 
+## Thermal HUD
+
+- A yellow pointer marks the oil-dependent warm-up band. Above the pointer the gear window shows **RPM CAUTION** with downward arrows. The warning clears 100 RPM below entry.
+- Fresh oil temperature crossing 85°C ends warm-up. A two-second message precedes the normal display. White marks hold RPM and relative pressure peaks for three seconds, then return over half a second.
+- High oil or coolant readings turn the affected cells red and take priority over shift lamps. High intake temperature only highlights the ITK cell. Tire pressure backgrounds change with reported TPMS temperatures.
+- These are experimental display thresholds. The gauge does not command the engine or transmission. See the [thresholds and validation notes](firmware/README.md) for details.
+
 ## Shift guide
 
-The startup sweep and live dashboard share ten shift-light segments. The full gear cell flashes in sync with the lamps, including when the display reads `N EST`. The underline on the RPM scale marks the three color bands. Red diagonal stripes start at 6,900 RPM.
+Startup tests the ten segments in sequence. The table describes normal live operation after warm-up. The full gear cell flashes in sync with the lamps, including when the display reads `N EST`. The underline on the RPM scale marks the three color bands. Red diagonal stripes start at 6,900 RPM.
 
 | Color | Segment thresholds (RPM) | Time on | Time off |
 |---|---|---:|---:|
@@ -58,12 +63,12 @@ The startup sweep and live dashboard share ten shift-light segments. The full ge
 
 See the [wiring notes](docs/wiring.md) for connections and power conditions. This diagram covers the current development-board assembly, not the separate integrated PCB design.
 
-## No-sleep release
+## Firmware
 
-[Download v2026.12.03-shift-guide](https://github.com/LeeWonseok-kr/veloster-n-esp32-gauge/releases/tag/v2026.12.03-shift-guide) · [Source and flashing instructions](firmware/README.md)
+[Download the thermal HUD preview](https://github.com/LeeWonseok-kr/veloster-n-esp32-gauge/releases/tag/v2026.12.16-thermal) · [Build and flashing notes](firmware/README.md) · [Previous USB-tested version](https://github.com/LeeWonseok-kr/veloster-n-esp32-gauge/releases/tag/v2026.12.03-shift-guide)
 
-This release removes automatic sleep and ignition wake detection. CAN acquisition runs during a 6.6-second startup sweep. The display then switches to live data once the required fields are ready, with a 15-second upper bound for unavailable readings. See the firmware instructions for the exact readiness criteria. **Disconnect power when parked: this version does not save parking battery power.** Faults and STOP still halt requests without automatic retries.
+**No automatic sleep. Disconnect power when parked.** CAN acquisition runs during the 6.6-second sweep. Live data replaces the demo when required signals arrive or after a 15-second timeout. Unavailable readings show `--`. Faults and STOP halt requests without automatic retries.
 
-## Verification and remaining validation
+## Verification
 
-Host display tests cover all ten RPM thresholds, flash timing, the neutral estimate at zero speed and the startup-to-live transition. The ESP32-S3 build passed. The application flashed over USB on December 3, 2026 has SHA-256 `3c6fe8fe25e8348261bc9f52d0676b54ed280a3334bdf06f081a344318b6e362`. The supplied photo and video show an earlier firmware version. In-car visibility and timing for this revision still need to be checked.
+This preview passed host tests and an ESP32-S3 build. It has not been flashed or evaluated on the vehicle. The photos and video show an earlier version. Confirm display legibility, response time and sensor interpretation on the intended hardware.

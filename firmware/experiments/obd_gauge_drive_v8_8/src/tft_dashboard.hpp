@@ -3,6 +3,12 @@
 #include <TFT_eSPI.h>
 #include <safety_state.hpp>
 #include "startup_sweep.hpp"
+#if GAUGE_NO_SLEEP_CEREMONY && GAUGE_RPM_ANIMATION
+#include "thermal_hud.hpp"
+#define GAUGE_THERMAL_HUD 1
+#else
+#define GAUGE_THERMAL_HUD 0
+#endif
 
 class TftDashboard final {
  public:
@@ -17,15 +23,20 @@ class TftDashboard final {
  private:
   void text(const char* value,int x,int y,int font,uint16_t color,int width,uint16_t background=TFT_BLACK);
   void gearCell(const DashboardFrame& frame,uint16_t bg,bool whole);
-  void rpm(const DashboardFrame& frame);
+  void rpm(const gaugev4::model::Frame& frame);
   void wheel(int x,int y,const std::array<char,8>& psi,const std::array<char,8>& temp,bool valid,bool pressureChanged,bool temperatureChanged);
-  void temperature(int y,const char* label,const std::array<char,8>& value);
+  void temperature(int y,const char* label,const std::array<char,8>& value,uint16_t color=TFT_WHITE,bool hot=false,bool changed=false);
   void pedal(const std::array<char,8>& value);
   void boost(const DashboardFrame& frame);
   void bottom(int x,const char* label,const char* value,const char* unit);
   void footer(const gaugev4::model::Frame& frame);
   void push(int x,int y,int w,int h);
   gaugev4::model::Frame nextSlice(const gaugev4::model::Frame& frame);
+#if GAUGE_THERMAL_HUD
+  gaugev4::hud::State hud_{};
+  gaugev4::hud::Display prior_{};
+  void alertOverlay(uint16_t bg,bool whole,bool gearChanged);
+#endif
   TFT_eSPI panel_{};
   TFT_eSprite tft_{&panel_};
   gaugev4::model::Frame previous_{};

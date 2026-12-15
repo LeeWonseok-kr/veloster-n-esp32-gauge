@@ -62,7 +62,7 @@ void setup() {
   Serial.printf("OBD_DISPLAY reset=%u lockout=%u ALL_CANDIDATES_UNVERIFIED GPIO13_CONTROL NO_AUTO_SLEEP\n",
                 static_cast<unsigned>(reset), locked ? 1u : 0u);
   Serial.println(gaugev4::kPairContinuous
-      ? "NO_SLEEP_CEREMONY build=20261102_r9_nosleep_parallel AUTO_START_IMMEDIATE rate=20 CONTINUOUS NO_AUTO_RETRY STOP_LATCHES_OFF"
+      ? "NO_SLEEP_CEREMONY build=20261216_thermal AUTO_START_IMMEDIATE rate=20 CONTINUOUS NO_AUTO_RETRY STOP_LATCHES_OFF"
       : gaugev4::kPairTrial
       ? "DRIVE_V8_8_PAIR_R7 MANUAL START PAIR DRIVE 20 ONE_60S_TRIAL NO_AUTO_RETRY"
       : gaugev4::kPairProbe
@@ -70,7 +70,7 @@ void setup() {
       : gaugev4::kFastTrial
       ? "DRIVE_V8_8_R7_20HZ RPM_SPEED_PRIORITY MANUAL START COLLECT 20 ONE_60S_TRIAL NO_AUTO_RETRY"
       : gaugev4::kDriveUi
-      ? "DRIVE_V8_8 AUTO_START_3S rate=10 REL_PRESSURE_OFFSET_0.60 GEAR_EST EARLY_CANDIDATE BOUNDED_HOLD NO_AUTO_RETRY"
+      ? "DRIVE_V8_8 AUTO_START_3S rate=10 REL_PRESSURE_OFFSET_0.00 GEAR_EST EARLY_CANDIDATE BOUNDED_HOLD NO_AUTO_RETRY"
       : gaugev4::kContinuous
       ? "CONTINUOUS_V7 AUTO_START_3S rate=10 NO_AUTO_RETRY STOP_LATCHES_OFF"
       : "MANUAL_V6 START COLLECT 10: one 60-second trial per boot; STOP ends CAN");

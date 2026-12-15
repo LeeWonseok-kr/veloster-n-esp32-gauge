@@ -105,19 +105,27 @@ void TftDashboard::text(const char* value,int x,int y,int font,uint16_t color,in
   tft_.drawString(value,x,y,font);
 }
 
-void TftDashboard::rpm(const DashboardFrame& d) {
+void TftDashboard::rpm(const gaugev4::model::Frame& frame) {
+  const auto& d=frame.dashboard;
+  const bool zoneChanged=!hasPrevious_ || frame.oilZoneRpm!=previous_.oilZoneRpm;
   const int filled=std::min<unsigned>(480,d.rpmBarPixels)*472/480;
-  const int yellow=config::kRpmYellowStart*472/8000,red=config::kRpmRedStart*472/8000;
+  const int yellowRpm=frame.oilZoneRpm ? frame.oilZoneRpm : config::kRpmYellowStart;
+  const int yellow=yellowRpm*472/8000,red=config::kRpmRedStart*472/8000;
 #if GAUGE_RPM_ANIMATION
   tft_.fillRect(4,39,red,25,dim);
+  if (frame.warmingUp()) tft_.fillRect(4+yellow,39,red-yellow,25,0x8320);
 #else
-  tft_.fillRect(4,39,472,25,dim);
+  tft_.fillRect(4,39,472,25,missing(d.rpmText)?TFT_BLACK:dim);
 #endif
   if(filled>0)tft_.fillRect(4,39,std::min(filled,yellow),25,TFT_CYAN);
   if(filled>yellow)tft_.fillRect(4+yellow,39,std::min(filled,red)-yellow,25,TFT_YELLOW);
 #if GAUGE_RPM_ANIMATION
   const int oldFill=std::min<unsigned>(480,previous_.dashboard.rpmBarPixels)*472/480;
-  if (!hasPrevious_ || std::max(filled,red)!=std::max(oldFill,red)) {
+  if (!hasPrevious_ || std::max(filled,red)!=std::max(oldFill,red)
+#if GAUGE_THERMAL_HUD
+      || prior_.rpmX>=red+2
+#endif
+      ) {
     const int width=472-red;
     tft_.fillRect(4+red,39,width,25,TFT_BLACK);
     if (filled>red) tft_.fillRect(4+red,39,filled-red,25,0x7800);
@@ -128,23 +136,47 @@ void TftDashboard::rpm(const DashboardFrame& d) {
       }
     }
   }
-  if (!hasPrevious_) {
+#if GAUGE_THERMAL_HUD
+  if(const int x=hud_.ui.rpmX){
+    tft_.fillRect(x-2,39,5,25,TFT_BLACK);
+    tft_.fillRect(x-1,39,3,25,TFT_WHITE);
+  }
+  if(zoneChanged){
+    // Restore scale ticks covered by the previous pointer without touching the labels.
+    tft_.fillRect(4,30,472,9,TFT_BLACK);
+    for(int i=1;i<=8;++i)tft_.drawFastVLine(std::min(475,4+i*59),32,5,gray);
+    if(frame.warmingUp())for(int i=0;i<=7;++i)tft_.fillRect(4+yellow-i,38-i,1+2*i,1,TFT_YELLOW);
+    push(4,30,472,9);
+  }
+#endif
+  if (zoneChanged) {
+    tft_.fillRect(4,65,472,2,TFT_BLACK);
     const auto lampX=[](unsigned i) {
       return 4+std::max(0,GAUGE_SHIFT_RPM-gaugev4::alerts::kLampLeadRpm[i])*472/8000;
     };
     const int first=lampX(0),warn=lampX(4),urgent=lampX(8);
-    tft_.fillRect(first,65,warn-first,2,TFT_WHITE);
-    tft_.fillRect(warn,65,urgent-warn,2,TFT_YELLOW);
+    if (frame.warmingUp()) {
+      tft_.fillRect(4+yellow,65,urgent-4-yellow,2,TFT_YELLOW);
+    } else {
+      tft_.fillRect(first,65,warn-first,2,TFT_WHITE);
+      tft_.fillRect(warn,65,urgent-warn,2,TFT_YELLOW);
+    }
     tft_.fillRect(urgent,65,476-urgent,2,TFT_RED);
   }
 #else
   if(filled>red)tft_.fillRect(4+red,39,filled-red,25,TFT_RED);
   tft_.fillRect(4+red,65,472-red,2,TFT_RED);
 #endif
-  if(!hasPrevious_ || !gaugev4::kDriveUi)push(4,39,472,28);
+  if(zoneChanged || !gaugev4::kDriveUi)push(4,39,472,28);
   else {
     const int old=std::min<unsigned>(480,previous_.dashboard.rpmBarPixels)*472/480;
     if(old!=filled)push(4+std::min(old,filled),39,std::abs(old-filled),25);
+#if GAUGE_THERMAL_HUD
+    if(prior_.rpmX!=hud_.ui.rpmX){
+      if(prior_.rpmX)push(prior_.rpmX-2,39,5,25);
+      if(hud_.ui.rpmX)push(hud_.ui.rpmX-2,39,5,25);
+    }
+#endif
   }
 }
 
@@ -167,34 +199,88 @@ void TftDashboard::gearCell(const DashboardFrame& d,uint16_t bg,bool whole) {
     if(!whole)tft_.fillRect(155,116,147,78,bg);
     const bool letter=reverse || neutral;
     tft_.setTextSize(letter?3:1);
-    text(d.gearText.data(),228,116,letter?4:8,bg!=TFT_BLACK?ink:missing(d.gearText)?gray:orange,140,bg);
+    uint16_t digitColor=bg!=TFT_BLACK?ink:missing(d.gearText)?gray:orange;
+#if GAUGE_THERMAL_HUD
+    if(hud_.ui.arrows()&&!missing(d.gearText))digitColor=TFT_WHITE;
+#endif
+    text(d.gearText.data(),228,116,letter?4:8,digitColor,140,bg);
     tft_.setTextSize(1);
+#if GAUGE_THERMAL_HUD
+    if(!whole&&!hud_.ui.arrows())push(155,116,147,78);
+#else
     if(!whole)push(155,116,147,78);
+#endif
   }
   if(whole || !hasPrevious_ || reverse!=(old.gearText[0]=='R') || neutral!=(old.gearText[0]=='N')) {
     if(!whole)tft_.fillRect(155,235,147,16,bg);
     text(gaugev4::kDriveUi ? (reverse?"R REF":neutral?"N EST":"GEAR EST") : "GEAR",228,235,2,caption,138,bg);
     if(!whole)push(155,235,147,16);
   }
+#if GAUGE_THERMAL_HUD
+  alertOverlay(bg,whole,d.gearText!=old.gearText);
+#endif
   if(whole)push(155,72,147,183);
 }
+#if GAUGE_THERMAL_HUD
+void TftDashboard::alertOverlay(uint16_t bg,bool whole,bool gearChanged) {
+  using namespace gaugev4::hud;
+  const auto& ui=hud_.ui;
+  const uint16_t signal=ui.red()?TFT_RED:TFT_YELLOW;
+  if(whole || prior_.notice!=ui.notice){
+    const bool done=ui.notice==Notice::Complete;
+    const uint16_t fill=ui.arrows()?signal:done?TFT_CYAN:bg;
+    if(ui.notice!=Notice::None){
+      tft_.fillRect(155,72,147,32,fill);
+      if(ui.arrows()){
+        for(int y=0;y<19;++y)tft_.fillRect(170-y/2,78+y,1+2*(y/2),1,TFT_BLACK);
+        text("!",170,85,1,fill,8,TFT_BLACK);
+      }
+      text(ui.message(),ui.arrows()?240:228,80,2,ui.arrows()||done||fill==TFT_WHITE||fill==TFT_YELLOW?TFT_BLACK:TFT_WHITE,ui.arrows()?118:143,fill);
+    }else if(!whole)tft_.fillRect(155,72,147,32,bg);
+    if(!whole)push(155,72,147,32);
+  }
+  if(!ui.arrows() || (!whole&&!gearChanged&&ui.phase==prior_.phase&&ui.red()==prior_.red()))return;
+  // Keep clear of the center glyph, including wide N/R and missing-gear dashes.
+  for(int x:{177,280}){
+    for(int i=0;i<3;++i){
+      const uint16_t c=ui.phase==i?signal:ui.red()?0x8000:0x8300;
+      for(int j=-10;j<=10;++j)
+        tft_.fillRect(x+j,127+i*15+5-std::abs(j)/2,1,6,c);
+    }
+    if(!whole&&!gearChanged)push(x-12,126,24,44);
+  }
+  if(!whole&&gearChanged)push(155,116,147,78);
+}
+#endif
 void TftDashboard::wheel(int x,int y,const std::array<char,8>& psi,
                           const std::array<char,8>& temp,bool valid,bool pressureChanged,bool temperatureChanged) {
   tft_.fillRect(x-36,y,72,70,TFT_BLACK);
-  tft_.fillRoundRect(x-31,y+2,62,38,12,valid?TFT_CYAN:dim);
+  uint16_t fill=valid?TFT_CYAN:dim;
+  uint16_t ink=valid?TFT_BLACK:gray;
+#if GAUGE_THERMAL_HUD
+  if(valid){
+    fill=gaugev4::hud::tire(temp);
+    if(fill==0x22ff||fill==0xe126||fill==dim)ink=TFT_WHITE;
+  }
+#endif
+  tft_.fillRoundRect(x-31,y+2,62,38,12,fill);
   // Font4 has heavier 26px glyphs; all values fit the unchanged 72x70 cell.
-  text(psi.data(),x,y+8,4,valid?TFT_BLACK:gray,58,valid?TFT_CYAN:dim);
+  text(psi.data(),x,y+8,4,ink,58,fill);
   text(temp.data(),x,y+43,4,valid?TFT_WHITE:gray,68);
   if(!hasPrevious_ || !gaugev4::kDriveUi || (pressureChanged && temperatureChanged))push(x-36,y,72,70);
   else if(pressureChanged)push(x-36,y+2,72,38);
   else if(temperatureChanged)push(x-36,y+43,72,27);
 }
-void TftDashboard::temperature(int y,const char* label,const std::array<char,8>& value) {
-  tft_.fillRect(303,y,93,59,TFT_BLACK);
-  text(label,349,y+2,2,gray,86);
-  text(value.data(),339,y+25,4,missing(value)?gray:TFT_WHITE,62);
-  text("C",382,y+35,1,gray,14);
-  if(!hasPrevious_ || !gaugev4::kDriveUi)push(303,y,93,59);
+void TftDashboard::temperature(int y,const char* label,const std::array<char,8>& value,uint16_t color,bool hot,bool changed) {
+  uint16_t bg=TFT_BLACK;
+#if GAUGE_THERMAL_HUD
+  if(hot)bg=gaugev4::hud::hotBackground;
+#endif
+  tft_.fillRect(303,y,93,59,bg);
+  text(label,349,y+2,2,hot?TFT_WHITE:gray,86,bg);
+  text(value.data(),339,y+25,4,missing(value)?gray:color,62,bg);
+  text("C",382,y+35,1,hot?TFT_WHITE:gray,14,bg);
+  if(!hasPrevious_ || changed || !gaugev4::kDriveUi)push(303,y,93,59);
   else push(303,y+25,93,34);
 }
 void TftDashboard::pedal(const std::array<char,8>& value) {
@@ -231,6 +317,12 @@ void TftDashboard::boost(const DashboardFrame& d) {
   text("-1",470,211,1,gray,18);
   text(d.boostText.data(),459,229,1,d.boostValid?TFT_WHITE:gray,40);
   text("bar",459,246,1,gray,38);
+#if GAUGE_THERMAL_HUD
+  if(const int y=hud_.ui.boostY){
+    tft_.fillRect(441,y-2,22,5,TFT_BLACK);
+    tft_.fillRect(441,y-1,22,3,TFT_WHITE);
+  }
+#endif
   if(!hasPrevious_ || !gaugev4::kDriveUi)push(439,73,41,181);
   else {
     const auto& before=previous_.dashboard;
@@ -241,7 +333,13 @@ void TftDashboard::boost(const DashboardFrame& d) {
     // Missing means no fill at the zero reference, including below-zero bars.
     if(oldZero!=newZero)push(441,99,21,120);
     else if(oldH!=newH)push(444,218-std::max(oldH,newH),15,std::abs(oldH-newH));
-    push(439,229,41,9);
+#if GAUGE_THERMAL_HUD
+    if(prior_.boostY!=hud_.ui.boostY){
+      if(prior_.boostY)push(441,prior_.boostY-2,22,5);
+      if(hud_.ui.boostY)push(441,hud_.ui.boostY-2,22,5);
+    }
+#endif
+    if(before.boostText!=d.boostText || before.boostValid!=d.boostValid)push(439,229,41,9);
   }
 }
 void TftDashboard::bottom(int x,const char* label,const char* value,const char* unit) {
@@ -267,9 +365,22 @@ void TftDashboard::footer(const gaugev4::model::Frame& f) {
     canPhase_==CanPhase::Boot?(trialRate_?"ARMED 3S":"WAIT START"):"CAN OFF";
   text(can,46,307,1,gray,90);
   text(dataLabel(f.dataState),156,307,1,f.dataState==DataState::Stale?TFT_YELLOW:gray,116);
-  text(shiftLabel(f.shift),290,307,1,f.shift==ShiftState::Shift?TFT_WHITE:gray,136);
+  const char* cue=shiftLabel(f.shift);
+  uint16_t cueColor=f.shift==ShiftState::Shift ? TFT_WHITE : gray;
+#if GAUGE_NO_SLEEP_CEREMONY
+  if (f.shift==ShiftState::WarmUp || f.shift==ShiftState::Caution)
+    cueColor=TFT_YELLOW;
+  else if (f.shift==ShiftState::HighCaution)
+    cueColor=TFT_RED;
+  else if (!f.oilZoneRpm && f.shift==ShiftState::Ready)
+    cue="OIL --";
+#endif
+#if GAUGE_THERMAL_HUD
+  if(hud_.ui.hot()){cue=hud_.ui.message();cueColor=TFT_RED;}
+#endif
+  text(cue,290,307,1,cueColor,136);
   text("OIL P N/A",421,307,1,dim,112);
-  tft_.fillRect(4,68,472,2,f.shift==ShiftState::Shift?TFT_WHITE:TFT_BLACK);
+  tft_.fillRect(4,68,472,2,f.shift==ShiftState::Shift && cueColor==TFT_WHITE?TFT_WHITE:TFT_BLACK);
   push(0,303,480,17);push(4,68,472,2);
   statusDirty_=false;
 }
@@ -329,6 +440,9 @@ void TftDashboard::shiftLamps(uint8_t count, uint32_t now) {
     shiftStarted_=now-(lit ? offset : offset-onMs);
   }
   shiftOnMs_=onMs;
+#if GAUGE_THERMAL_HUD
+  if(drawingSweep_)lit=true;
+#endif
   const int pattern=lit ? count : 0;
   if (hasPrevious_ && pattern == lampPattern_) return;
   lampPattern_ = pattern;
@@ -377,26 +491,51 @@ void TftDashboard::render(const gaugev4::model::Frame& incoming) {
   bool refreshGearCell=false;
 #if GAUGE_RPM_ANIMATION
   const uint32_t now = millis();
+#if GAUGE_THERMAL_HUD
+  if(!hasPrevious_)hud_={};
+  prior_=hud_.ui;
+  hud_.update(source,now,drawingSweep_);
+  // Move thermal cells together with their warning transitions, including invalidation.
+  if(hud_.ui.water!=prior_.water)f.dashboard.coolantText=source.dashboard.coolantText;
+  if(hud_.ui.intake!=prior_.intake)f.dashboard.intakeText=source.dashboard.intakeText;
+  if(hud_.ui.oil!=prior_.oil || source.oilZoneRpm!=previous_.oilZoneRpm)
+    f.dashboard.oilText=source.dashboard.oilText;
+  f.shift=source.shift;
+#endif
   const bool live = !drawingSweep_ && !missing(f.dashboard.rpmText) &&
                     f.dataState != gaugev4::alerts::DataState::Off;
   f.dashboard.rpmBarPixels = smoothRpmBar(f.dashboard.rpmBarPixels, now,
       !live || !hasPrevious_ || missing(previous_.dashboard.rpmText));
   const bool showLamps = (live || drawingSweep_) &&
+#if GAUGE_THERMAL_HUD
+      !hud_.ui.hot() &&
+#endif
       (f.shift == gaugev4::alerts::ShiftState::Ready || f.shift == gaugev4::alerts::ShiftState::Shift);
   const uint16_t previousBackground=shiftTipColor(lampPattern_);
   shiftLamps(showLamps ? f.shiftLampCount : 0, now);
   gearBackground=shiftTipColor(lampPattern_);
   refreshGearCell=!hasPrevious_ || gearBackground!=previousBackground;
+#if GAUGE_THERMAL_HUD
+  refreshGearCell=refreshGearCell||hud_.ui.arrows()!=prior_.arrows();
+#endif
 #endif
   const auto& d=f.dashboard;const auto& p=previous_.dashboard;
-  if(!hasPrevious_ || d.rpmBarPixels!=p.rpmBarPixels || d.rpmText!=p.rpmText)rpm(d);
+  const bool zoneChanged=f.oilZoneRpm!=previous_.oilZoneRpm;
+  bool rpmDirty=zoneChanged || d.rpmBarPixels!=p.rpmBarPixels || d.rpmText!=p.rpmText;
+  bool boostDirty=d.boostText!=p.boostText || d.boostValid!=p.boostValid || d.boostEndpointPixels!=p.boostEndpointPixels || d.boostZeroPixels!=p.boostZeroPixels;
+#if GAUGE_THERMAL_HUD
+  rpmDirty|=prior_.rpmX!=hud_.ui.rpmX;
+  boostDirty|=prior_.boostY!=hud_.ui.boostY;
+  if(prior_.oil!=hud_.ui.oil || prior_.water!=hud_.ui.water)statusDirty_=true;
+#endif
+  if(!hasPrevious_ || rpmDirty)rpm(f);
   gearCell(d,gearBackground,refreshGearCell);
   if(!hasPrevious_ || d.accelText!=p.accelText)pedal(d.accelText);
-  if(!hasPrevious_ || d.boostText!=p.boostText || d.boostValid!=p.boostValid ||
-      d.boostEndpointPixels!=p.boostEndpointPixels || d.boostZeroPixels!=p.boostZeroPixels)boost(d);
+  if(!hasPrevious_ || boostDirty)boost(d);
   if(!hasPrevious_ || d.brakeText!=p.brakeText)bottom(0,"BRK REF",d.brakeText.data(),"");
   if(!hasPrevious_ || d.speedText!=p.speedText)bottom(160,"SPEED",d.speedText.data(),"km/h");
-  if(!hasPrevious_ || statusDirty_ || f.dataState!=previous_.dataState || f.shift!=previous_.shift)footer(f);
+  if(!hasPrevious_ || statusDirty_ || zoneChanged ||
+     f.dataState!=previous_.dataState || f.shift!=previous_.shift)footer(f);
   // Fast digits/bars and status reach the panel before any slow cell.
   const std::array<char,8>* ps[]={&d.tpmsFlPsi,&d.tpmsFrPsi,&d.tpmsRlPsi,&d.tpmsRrPsi};
   const std::array<char,8>* ts[]={&d.tpmsFlTemp,&d.tpmsFrTemp,&d.tpmsRlTemp,&d.tpmsRrTemp};
@@ -406,11 +545,26 @@ void TftDashboard::render(const gaugev4::model::Frame& incoming) {
   for(unsigned i=0;i<4;++i)if(!hasPrevious_ || *ps[i]!=*pp[i] || *ts[i]!=*pt[i] ||
      f.reference.tpmsCandidateVisible[slots[i]]!=previous_.reference.tpmsCandidateVisible[slots[i]])
     wheel(i%2?115:38,i<2?98:171,*ps[i],*ts[i],f.reference.tpmsCandidateVisible[slots[i]],
-      !hasPrevious_ || *ps[i]!=*pp[i] || f.reference.tpmsCandidateVisible[slots[i]]!=previous_.reference.tpmsCandidateVisible[slots[i]],
+      !hasPrevious_ || *ps[i]!=*pp[i] ||
+#if GAUGE_THERMAL_HUD
+      gaugev4::hud::tire(*ts[i])!=gaugev4::hud::tire(*pt[i]) ||
+#endif
+      f.reference.tpmsCandidateVisible[slots[i]]!=previous_.reference.tpmsCandidateVisible[slots[i]],
       !hasPrevious_ || *ts[i]!=*pt[i] || f.reference.tpmsCandidateVisible[slots[i]]!=previous_.reference.tpmsCandidateVisible[slots[i]]);
+#if GAUGE_THERMAL_HUD
+  const auto& ui=hud_.ui;
+  if(!hasPrevious_ || d.coolantText!=p.coolantText || ui.water!=prior_.water)
+    temperature(73,"WTR",d.coolantText,TFT_WHITE,ui.water,ui.water!=prior_.water);
+  if(!hasPrevious_ || d.oilText!=p.oilText || ui.oil!=prior_.oil || f.warmingUp()!=previous_.warmingUp())
+    temperature(134,"OIL~",d.oilText,f.warmingUp()&&!drawingSweep_?TFT_YELLOW:TFT_WHITE,ui.oil,ui.oil!=prior_.oil);
+  if(!hasPrevious_ || d.intakeText!=p.intakeText || ui.intake!=prior_.intake)
+    temperature(195,"ITK",d.intakeText,TFT_WHITE,ui.intake,ui.intake!=prior_.intake);
+#else
   if(!hasPrevious_ || d.coolantText!=p.coolantText)temperature(73,"WTR",d.coolantText);
-  if(!hasPrevious_ || d.oilText!=p.oilText)temperature(134,"OIL~",d.oilText);
+  if(!hasPrevious_ || d.oilText!=p.oilText || f.warmingUp()!=previous_.warmingUp())
+    temperature(134,"OIL~",d.oilText,f.warmingUp()?TFT_YELLOW:TFT_WHITE);
   if(!hasPrevious_ || d.intakeText!=p.intakeText)temperature(195,"ITK",d.intakeText);
+#endif
   if(!hasPrevious_ || d.voltageText!=p.voltageText)bottom(320,"ECU V",d.voltageText.data(),"V");
   previous_=f;hasPrevious_=true;
 }

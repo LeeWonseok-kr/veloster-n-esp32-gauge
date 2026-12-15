@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Shift guide preview | Veloster N OBD gauge</title>
+<title>Thermal HUD | Veloster N OBD gauge</title>
 <style>
 :root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#131617;color:#eef4f4}
 body{max-width:720px;margin:0 auto;padding:clamp(12px,4vw,36px)}
@@ -14,37 +14,198 @@ canvas{display:block;width:100%;height:auto;background:black;border-radius:4px}
 button{font:inherit;font-weight:600;min-height:44px;color:#ecf4f4;background:#283234;border:1px solid #667677;padding:.4rem .85rem;border-radius:6px;cursor:pointer}
 button:disabled{opacity:.45;cursor:default}button:focus-visible,a:focus-visible{outline:3px solid #58e1e3;outline-offset:3px}
 a{color:#8ddcde}small{color:#b8c3c3}
-</style>
-</head>
-<body><main id="dashboard">
-<a href="https://github.com/LeeWonseok-kr/veloster-n-esp32-gauge">Veloster N OBD gauge on GitHub</a>
-<h1>Shift guide preview</h1>
-<p>Play a simulated drive or a stationary RPM sweep to see the ten shift lights and gear indicator.</p>
-<canvas width="480" height="320" role="img" aria-label="Simulated gauge display"></canvas>
-<div class="controls"><button type="button" data-play>Driving demo</button><button type="button" data-neutral>Neutral demo</button><button type="button" data-pause disabled>Pause</button></div>
-<small role="status" data-status>Ready</small>
-</main>
+
+*{box-sizing:border-box}
+.viz-controls,.viz-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.form-label{flex:1 1 200px;min-width:0}
+select,input[type=range]{width:100%;accent-color:#69ebff}
+button,select{min-height:44px;padding:8px 14px;cursor:pointer}
+select{font:inherit;color:inherit;background:#20292c;border:1px solid #61767a;border-radius:6px}
+.btn-primary{background:#74e8f8;color:#092328}
+details{border-top:1px solid #465354;padding-block:10px}
+summary,.form-check{cursor:pointer}
+.text-small,.reading{font-size:.88rem;color:#c6d2d3}
+.tabular-nums{font-variant-numeric:tabular-nums}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+</style></head><body><main>
+<a href="https://github.com/LeeWonseok-kr/veloster-n-esp32-gauge">Veloster N gauge on GitHub</a>
+<h1>Thermal HUD</h1>
+<p>Simulated data with accelerated timing. Temperature colors are illustrative display settings. The demo has no connection to a vehicle.</p>
+<div id="vn-itk-alert">
+  <style>
+    #vn-itk-alert {display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+    #vn-itk-alert .screen {padding:clamp(6px,2.5%,18px) 0}
+    #vn-itk-alert canvas {width:100%;max-width:640px;height:auto;display:block;margin:auto;background:#000}
+    #vn-itk-alert .reading {display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap}
+    #vn-itk-alert .simrow {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+    #vn-itk-alert details[open] summary {margin-bottom:12px}
+    #vn-itk-alert .tirekey {display:inline-flex;align-items:center;gap:5px}
+    #vn-itk-alert .tirekey i {display:inline-block;width:13px;height:9px;border-radius:3px;background:var(--tire)}
+    #vn-itk-alert .manual {display:grid;gap:12px}
+  </style>
+  <div class="screen viz-dotted-background">
+    <canvas width="960" height="640" role="img" aria-label="Simulated Veloster N gauge"></canvas>
+  </div>
+  <div class="simrow">
+    <span class="tabular-nums" data-status></span>
+    <span class="tabular-nums text-small" data-peaks></span>
+  </div>
+  <div class="viz-controls">
+    <label class="form-label"><span class="sr-only">Demo scene</span>
+      <select class="form-select" data-scene>
+        <option value="all" selected>Full drive</option>
+        <option value="intake">Intake temperature</option>
+        <option value="boot">Startup sweep</option>
+        <option value="warm">Warm-up and RPM warning</option>
+        <option value="tires">Tire temperature</option>
+        <option value="up">Acceleration and peak hold</option>
+        <option value="heat">High temperatures and recovery</option>
+      </select>
+    </label>
+    <button type="button" class="btn btn-primary" data-play>Play</button>
+    <button type="button" class="btn" data-pause disabled>Pause</button>
+  </div>
+  <div class="viz-controls">
+    <label class="form-label">
+      <span class="reading">Intake ITK <span class="tabular-nums" data-itkval></span></span>
+      <input class="form-range" type="range" min="-20" max="90" step="1" value="51" data-itk>
+    </label>
+  </div>
+  <div class="viz-row text-small">
+    <span>Intake highlight turns on at 60°C and clears at 57°C in this demo.</span>
+  </div>
+  <div class="viz-row text-small">
+    <span>Simulated TPMS temperatures</span>
+    <span class="tirekey"><i style="--tire:#245cff"></i>Cold</span>
+    <span class="tirekey"><i style="--tire:#4cccff"></i>Warming</span>
+    <span class="tirekey"><i style="--tire:#42e78c"></i>Normal</span>
+    <span class="tirekey"><i style="--tire:#ffa329"></i>Hot</span>
+    <span class="tirekey"><i style="--tire:#e72435"></i>High</span>
+  </div>
+  <span class="sr-only" aria-live="polite" data-live></span>
+  <details>
+  <summary class="cursor-interaction">Manual inputs</summary>
+  <div class="manual">
+  <div class="viz-controls">
+    <label class="form-label">Gear
+      <select class="form-select" data-gear>
+        <option value="0">N</option><option value="1">1</option><option value="2">2</option>
+        <option value="3" selected>3</option><option value="4">4</option>
+        <option value="5">5</option><option value="6">6</option>
+      </select>
+    </label>
+    <label class="form-label">
+      <span class="reading">Front left tire <span class="tabular-nums" data-tireval></span></span>
+      <input class="form-range" type="range" min="5" max="90" step="1" value="46" data-tire>
+    </label>
+  </div>
+  <div class="viz-controls">
+    <label class="form-label">
+      <span class="reading">Engine speed <span class="tabular-nums" data-rpmval></span></span>
+      <input class="form-range" type="range" min="0" max="8000" step="1" value="4510" data-rpm>
+    </label>
+    <label class="form-label">
+      <span class="reading">Boost <span class="tabular-nums" data-boostval></span></span>
+      <input class="form-range" type="range" min="-1" max="2" step="0.01" value="0.28" data-boost>
+    </label>
+  </div>
+  <div class="viz-controls">
+    <label class="form-label">
+      <span class="reading">Oil <span class="tabular-nums" data-oilval></span></span>
+      <input class="form-range" type="range" min="20" max="160" step="1" value="131" data-oil>
+    </label>
+    <label class="form-label">
+      <span class="reading">Coolant <span class="tabular-nums" data-wtrval></span></span>
+      <input class="form-range" type="range" min="20" max="140" step="1" value="103" data-wtr>
+    </label>
+  </div>
+  </div>
+  </details>
+  <details>
+    <summary class="cursor-interaction"><span data-limits></span></summary>
+    <div class="viz-controls">
+      <label class="form-label">
+        <span class="reading">Oil alert <span class="tabular-nums" data-olimval></span></span>
+        <input class="form-range" type="range" min="110" max="145" step="1" value="130" data-olim>
+      </label>
+      <label class="form-label">
+        <span class="reading">Coolant alert <span class="tabular-nums" data-wlimval></span></span>
+        <input class="form-range" type="range" min="100" max="125" step="1" value="110" data-wlim>
+      </label>
+    </div>
+    <div class="viz-row">
+      <label class="form-check form-switch"><input class="form-check-input" type="checkbox" data-missing><span class="form-check-label">Oil unavailable</span></label>
+      <label class="form-check form-switch"><input class="form-check-input" type="checkbox" data-dry><span class="form-check-label">Coolant unavailable</span></label>
+    </div>
+  </details>
+</div>
 <script>
 (() => {
-  const root=document.getElementById("dashboard");
+  const root=document.getElementById("vn-itk-alert");
   const canvas=root.querySelector("canvas"),ctx=canvas.getContext("2d");
-  const play=root.querySelector("[data-play]"),pause=root.querySelector("[data-pause]");
-  const status=root.querySelector("[data-status]");
-  const playNeutral=root.querySelector("[data-neutral]");
+  ctx.scale(2,2);
+  const el=name=>root.querySelector("[data-"+name+"]");
+  const play=el("play"),oil=el("oil"),rpm=el("rpm"),missing=el("missing");
+  const pause=el("pause"),boost=el("boost"),wtr=el("wtr"),dry=el("dry");
+  const olim=el("olim"),wlim=el("wlim");
+  const scene=el("scene"),gear=el("gear"),tire=el("tire"),itk=el("itk");
+  const scenes={all:[-4400,29800],boot:[-4400,-1],warm:[0,9000],tires:[9000,17500],intake:[9000,19000],up:[9000,17500],heat:[17500,29800]};
+  const intakeLimit=60,releaseGap=3;
+  const wheelColors=["#245cff","#4cccff","#42e78c","#ffa329","#e72435"];
+  const status=el("status"),baro=100;
   const black="#000",white="#fff",yellow="#ff0",red="#f80000",cyan="#00ffff",gray="#999",dim="#424142",amber="#ffa621";
   const colors=[white,white,yellow,yellow,red],ratios=[0,109.52,68.6,45.19,34,27.36,22.76];
   const thresholds=[5000,5250,5500,5750,6000,6250,6500,6700,6800,6900];
-  // ms, RPM, gear, accelerator %, relative pressure in bar. Illustrative drive.
-  const neutral=[[0,850,0,0,0],[1100,5000,0,40,.1],[4400,5999,0,50,.1],[4600,6000,0,50,.1],[7300,6800,0,65,.1],[8400,6900,0,65,.1],[9400,6900,0,65,.1],[11000,4950,0,0,0],[12500,850,0,0,0]];
-  const driving=[[0,4850,2,68,.8],[700,5050,2,83,1.05],[4600,6000,2,94,1.23],
-    [7400,6800,2,97,1.32],[8400,6960,2,97,1.33],[8680,6960,2,2,.18],[9020,4585,3,3,.1],
-    [9550,4710,3,84,.95],[10400,5000,3,95,1.16],[14600,6000,3,95,1.25],
-    [18000,6800,3,96,1.32],[19100,6950,3,96,1.33],[19400,6950,3,1,.1],
-    [19700,5230,4,4,.1],[21000,5050,4,12,.32],[22500,4800,4,8,.2]];
-  let drive=driving;
+  // Compressed simulation only. Temperatures are illustrative, not OEM limits.
+  function sequence(){
+    const o=+olim.value,w=+wlim.value;
+    return [
+      [-800,850,0,0,36,51,62],[0,850,0,0,36,51,62],[620,2950,1,40,105,51,62],
+      [880,1850,2,9,65,51,62],[1450,4290,2,44,111,51,62],
+      [1700,4190,2,23,90,51,62],[2550,4720,2,45,119,51,62],
+      [3500,4020,2,0,36,51,62],[5000,3490,2,9,55,70,81],
+      [6500,3450,2,17,81,84,89],[7000,3500,2,20,94,86,90],
+      [9000,3600,2,24,98,92,91],[10000,4600,2,57,153,93,92],
+      [11200,5560,2,84,211,94,92],[12500,6560,2,96,228,96,93],
+      [13000,6900,2,99,228,97,94],[13400,6900,2,98,228,97,94],
+      [13900,4545,3,0,36,97,94],[15000,4180,3,10,65,98,95],
+      [16800,4010,3,14,74,98,95],[17500,4010,3,14,74,98,95],
+      [19000,4790,3,43,130,o-4,w-8],[20100,5500,3,62,170,o+2,w-5],
+      [21400,5800,3,59,182,o+4,w-2],[22800,4920,3,8,61,o+4,w+2],
+      [24200,4140,3,6,46,o+1,w+3],[25500,3670,3,6,51,o-5,w+1],
+      [27000,3450,3,10,68,o-9,w-4],[28200,3450,3,10,68,o-9,w-4],
+      [29800,3450,3,10,68,o-9,w-4]
+    ];
+  }
+  let drive=sequence();
   const reduced=matchMedia("(prefers-reduced-motion: reduce)");
   const offMs=120,onMs=[0,650,480,220];
-  let elapsed=0,running=false,lastFrame=null,raf=0,lastBand=0,lit=false,phaseAt=0;
+  let duration=29800,manualGear=4;
+  let elapsed=0,running=false,lastFrame=null,raf=0,lastBand=0,lit=false,phaseAt=0,manual=true,clock=0;
+  let held=false,lastCold=null,finishedUntil=0,arrowTime=0,stillAt=0;
+  let oilHot=false,waterHot=false,intakeHot=false,wasAlert=false;
+  const rpmPeak={},boostPeak={};
+  function resetPeaks(r,b){
+    Object.assign(rpmPeak,{value:r,at:clock});
+    Object.assign(boostPeak,{value:b,at:clock});
+  }
+  function peak(p,v){
+    if(v>=p.value||clock-p.at>=3500){
+      p.value=v;p.at=clock;
+    }
+    const k=Math.max(0,(clock-p.at-3000)/500);
+    return v+(p.value-v)*(1-k*k*(3-2*k));
+  }
+  const cache=new Map();
+  function changed(region,key){
+    if(cache.get(region)===key)return false;
+    cache.set(region,key);return true;
+  }
+  function poly(points,color){
+    ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(...points[0]);
+    for(const point of points.slice(1))ctx.lineTo(...point);
+    ctx.closePath();ctx.fill();
+  }
   function isLit(band,t){
     if(!band){lastBand=0;lit=false;phaseAt=t;return false}
     if(!lastBand){lit=true;phaseAt=t}
@@ -66,75 +227,282 @@ a{color:#8ddcde}small{color:#b8c3c3}
     const a=drive[i-1],b=drive[i],k=Math.min(1,Math.max(0,(t-a[0])/(b[0]-a[0])));
     const mix=j=>a[j]+(b[j]-a[j])*k;
     const roadSpeed=p=>p[2]?p[1]/ratios[p[2]]:0;
-    return {rpm:Math.round(mix(1)),gear:k<.5?a[2]:b[2],speed:Math.round(roadSpeed(a)+(roadSpeed(b)-roadSpeed(a))*k),
-      acc:Math.round(mix(3)),boost:mix(4),brake:false};
+    return {rpm:Math.round(mix(1)),gear:k<1?a[2]:b[2],speed:Math.round(roadSpeed(a)+(roadSpeed(b)-roadSpeed(a))*k),
+      acc:Math.round(mix(3)),map:Math.round(mix(4)),oil:Math.round(mix(5)),wtr:Math.round(mix(6))};
+  }
+  const lerp=(a,b,f)=>a+(b-a)*f;
+  const smooth=k=>k*k*(3-2*k);
+  const unit=k=>Math.min(1,Math.max(0,k));
+  function ignition(t){
+    const pos=t+4400;
+    const rise=smooth(unit(pos/1540)),fall=smooth(unit((pos-1750)/1450));
+    const sweep=rise-fall,live=smooth(unit((pos-3200)/400));
+    const temp=Math.round(5+sweep*85+live*11);
+    return {boot:true,sweep,fall,live,gear:Math.round(sweep*6),rpm:Math.round(8000*sweep+850*live),
+      boost:Math.round((-1+sweep*3+live*.36)*100)/100,speed:Math.round(260*sweep),
+      acc:Math.round(100*sweep),oil:Math.round(150*sweep+51*live),wtr:Math.round(130*sweep+62*live),
+      itk:Math.round(80*sweep+33*live),volts:16*sweep+14.1*live,brake:false,
+      tires:[37,37,37,36].map(p=>50*sweep+p*live),temps:[temp,temp,temp,temp]};
+  }
+  function tireValues(t){
+    const timeline=[[0,16,16,16,16],[9000,22,21,20,19],[13500,38,36,30,29],
+      [17500,44,42,35,34],[19500,46,44,38,36],
+      [22500,63,60,49,50],[24300,74,66,54,53],[29800,52,51,45,44]];
+    let i=1;while(i<timeline.length-1&&timeline[i][0]<t)i++;
+    const a=timeline[i-1],b=timeline[i],k=unit((t-a[0])/(b[0]-a[0]));
+    return [1,2,3,4].map(j=>Math.round(lerp(a[j],b[j],k)));
+  }
+  function tireStage(v){return v<25?0:v<35?1:v<55?2:v<70?3:4}
+  function airTemp(t){
+    if(scene.value==="intake"){
+      const k=unit((t-9000)/10000);
+      return Math.round(k<.6?lerp(19,69,smooth(k/.6)):lerp(69,24,smooth((k-.6)/.4)));
+    }
+    if(t<8500)return Math.round(lerp(33,22,unit(t/8500)));
+    if(t<23100)return Math.round(lerp(22,65,unit((t-8500)/14600)));
+    return Math.round(lerp(65,36,unit((t-23100)/6700)));
   }
   function sample(){
-    const f=interpolate(elapsed);
-    return {...f,demo:false,tires:[37,37,37,36],temps:[28,29,27,28],wtr:87,oil:81,itk:33,volts:14.1};
+    if(!manual&&elapsed< -800)return ignition(elapsed);
+    const r=+rpm.value,g=manualGear;
+    const f=manual?{rpm:r,gear:g,speed:g?Math.round(r/ratios[g]):0,acc:Math.max(0,Math.min(100,Math.round((+boost.value+.64)*52))),map:Math.round(+boost.value*100)+baro,oil:+oil.value,wtr:+wtr.value}:interpolate(elapsed);
+    const tireDemo=!manual&&scene.value==="tires";
+    const airDemo=!manual&&scene.value==="intake";
+    const temps=tireDemo?tireValues(29800*unit((elapsed-9000)/8500)):tireValues(manual||airDemo?19500:elapsed);
+    if(manual)temps[0]=+tire.value;
+    if(tireDemo||airDemo)Object.assign(f,{gear:3,rpm:3200,speed:71,acc:15,map:77,oil:94,wtr:91});
+    return {...f,boost:(f.map-baro)/100,brake:false,tires:[37,37,37,36],temps,
+      itk:manual?+itk.value:airTemp(elapsed),volts:14.1};
   }
-  function paint(){
-    const s=sample(),n=thresholds.filter(r=>s.rpm>=r).length,band=n===0?0:n<=4?1:n<=8?2:3;
-    const on=isLit(band,elapsed);
+  let wasBoot=false;
+  function paint(dt=0){
+    const s=sample();
+    const boot=!!s.boot;
+    if(wasBoot&&!boot){resetPeaks(s.rpm,s.boost);lastCold=null;lastBand=0}
+    wasBoot=boot;
+    if(!manual){
+      missing.checked=elapsed>=3750&&elapsed<4950;dry.checked=false;
+      oil.value=s.oil;rpm.value=s.rpm;wtr.value=s.wtr;boost.value=s.boost;
+      manualGear=s.gear;gear.value=String(s.gear);tire.value=s.temps[0];itk.value=s.itk;
+    }
+    const valid=!missing.checked,waterValid=!dry.checked;
+    const sweepPeak=boot&&s.fall>0?unit(1-(s.fall-.18)/.82):0;
+    const rp=boot?Math.max(s.rpm,8000*sweepPeak):peak(rpmPeak,s.rpm);
+    const bp=boot?Math.max(s.boost,3*sweepPeak-1):peak(boostPeak,s.boost);
+    const showR=rp-s.rpm>=18,showB=bp-s.boost>=.025;
+    oilHot=!boot&&valid&&(s.oil>=+olim.value||(oilHot&&s.oil>+olim.value-3));
+    waterHot=!boot&&waterValid&&(s.wtr>=+wlim.value||(waterHot&&s.wtr>+wlim.value-3));
+    intakeHot=!boot&&(s.itk>=intakeLimit||(intakeHot&&s.itk>intakeLimit-releaseGap));
+    const hot=oilHot||waterHot;
+    const heatLabel=oilHot&&waterHot?"OIL + WTR HOT":oilHot?"OIL HOT":waterHot?"WTR HOT":"";
+    const fault=!valid||!waterValid;
+    const faultLabel=!valid&&!waterValid?"OIL --  WTR --":!valid?"OIL --":"WTR --";
+    const zone=boot?Math.round(3200+2800*s.sweep+1050*s.live):valid?3200+50*Math.round(Math.max(0,Math.min(1,(s.oil-30)/55))*56):5900;
+    const cold=!boot&&valid&&zone<6000,showZone=boot||cold;
+    if(boot||fault||cold||hot)finishedUntil=0;
+    else if(lastCold===true)finishedUntil=clock+2000;
+    lastCold=fault||hot?null:cold;
+    const complete=!boot&&!fault&&!hot&&!cold&&clock<finishedUntil;
+    held=cold && (s.rpm>=zone || (held&&s.rpm>zone-100));
+    const caution=hot||held;
+    if(!wasAlert||!caution)arrowTime=0;
+    else arrowTime+=dt/(hot?125:235-155*Math.min(1,Math.max(0,s.rpm-zone)/1850));
+    wasAlert=caution;
+    const severe=hot||(held&&s.rpm>=6800),signal=severe?"#ff3930":"#ffda00";
+    const n=boot?Math.round(s.sweep*10):cold||hot?0:thresholds.filter(r=>s.rpm>=r).length,band=n===0?0:n<=4?1:n<=8?2:3;
+    const on=boot?n>0:isLit(band,clock);
     const bg=on?colors[Math.floor((n-1)/2)]:black,ink=on && band<3?black:white,caption=on?ink:gray;
-    rect(0,0,480,320,black);
+    const base=changed("base",true);
+    if(base)rect(0,0,480,320,black);
+    if(changed("lamps",on?n:0)){
+    rect(0,0,480,13,black);
     for(let i=0;i<10;i++){const pair=Math.floor(i/2);pill(4+pair*95+47*(i%2),1,44,11,3,on && i<n?colors[pair]:"#242124")}
+    }
+    const axis=r=>4+Math.floor(r*472/8000),zoneX=axis(zone);
+    if(changed("scale",showZone?zoneX:0)){
+    rect(0,13,480,26,black);
     txt("x1000",24,20,8,gray);
     for(let i=1;i<=8;i++){const x=4+59*i;txt(i,Math.min(x,470),14,15);rect(Math.min(x,475),32,1,5,gray)}
+    if(showZone)poly([[zoneX-7,29],[zoneX+7,29],[zoneX,39]],yellow);
+    }
+    const markX=showR?Math.min(474,axis(rp)):0;
+    if(changed("bar",[axis(s.rpm),zone,showZone,hot,markX,s.rpm>=6900].join("/"))){
+    rect(4,64,472,7,black);
     rect(4,39,472,25,dim);
-    const bar=(a,b,c)=>rect(4+a*472/8000,39,Math.max(0,Math.min(s.rpm,b)-a)*472/8000,25,c);
-    bar(0,5900,cyan);bar(5900,6900,yellow);rect(411,39,65,25,"#000");
+    if(showZone)rect(zoneX,39,411-zoneX,25,"#846500");
+    const bar=(a,b,c)=>rect(axis(a),39,Math.max(0,axis(Math.min(s.rpm,b))-axis(a)),25,c);
+    bar(0,zone,cyan);bar(zone,6900,yellow);rect(411,39,65,25,black);
     if(s.rpm>6900)rect(411,39,Math.min(65,(s.rpm-6900)*472/8000),25,"#780000");
     for(let y=0;y<25;y++) for(let x=-(y%12);x<65;x+=12){
       const left=Math.max(0,x),end=Math.min(65,x+3);
       if(end>left)rect(411+left,39+y,end-left,1,red);
     }
-    rect(299,65,59,2,white);rect(358,65,47,2,yellow);rect(405,65,71,2,red);
-    if(!s.demo && s.rpm>=6900)rect(4,68,472,2,white);
+    if(showZone)rect(zoneX,65,405-zoneX,2,yellow);
+    else{rect(299,65,59,2,white);rect(358,65,47,2,yellow)}
+    rect(405,65,71,2,red);
+    if(!cold&&!hot&&s.rpm>=6900)rect(4,68,472,2,white);
+    if(markX){
+      rect(markX-2,39,5,25,black);rect(markX-1,39,3,25,white);
+    }
+    }
+    if(base){
     for(const y of [71,255,302])rect(0,y,480,1,dim);
     for(const x of [154,302,396,438])rect(x,72,1,183,dim);
     for(const y of [132,193])rect(303,y,93,1,dim);
     for(const x of [160,320])rect(x,256,1,46,dim);
     txt("TPMS",64,75,16);txt("REF",135,79,8,gray);txt("psi / C",77,241,9,gray);
-    s.tires.forEach((v,i)=>{const x=i%2?115:38,y=i<2?98:171;
-      pill(x-31,y+2,62,38,12,cyan);txt(v.toFixed(1),x,y+8,23,black,true);txt(s.temps[i],x,y+43,24,white,true)});
-    rect(155,72,147,183,bg);txt(s.gear||"N",228,111,80,on?ink:amber,true);
-    txt("RPM",228,195,9,caption);txt(s.rpm,228,205,24,ink);
-    txt(s.gear?"GEAR EST":"N EST",228,235,15,caption);
+    }
+    s.tires.forEach((v,i)=>{
+      const x=i%2?115:38,y=i<2?98:171,temp=s.temps[i],stage=tireStage(temp);
+      if(!changed("tire"+i,v.toFixed(1)+"/"+temp))return;
+      rect(x-32,y+1,64,69,black);
+      pill(x-31,y+2,62,38,12,wheelColors[stage]);
+      txt(v.toFixed(1),x,y+8,23,stage===0||stage===4?white:black,true);
+      txt(temp,x,y+43,24,white,true);
+    });
+    const repaintGear=changed("gear",[s.gear,bg,caution].join("/"));
+    if(repaintGear){
+      rect(155,72,147,183,bg);
+      txt(s.gear||"N",228,111,80,caution?white:on?ink:amber,true);
+      txt("RPM",228,195,9,caption);
+    }
+    const sub=boot?"DEMO":s.gear?"GEAR EST":"N EST";
+    if(changed("sub",sub)||repaintGear){
+      rect(155,233,147,22,bg);txt(sub,228,235,15,caption);
+    }
+    if(changed("digits",s.rpm)||repaintGear){
+      rect(183,205,92,28,bg);txt(s.rpm,228,205,24,ink);
+    }
+    const banner=hot?heatLabel:caution?signal:complete?"complete":fault?faultLabel:"";
+    if(changed("banner",banner)||repaintGear){
+    rect(155,72,147,32,bg);
+    if(caution){
+      rect(155,72,147,32,signal);
+      poly([[170,78],[180,97],[160,97]],black);
+      txt("!",170,82,14,signal,true);
+      txt(hot?heatLabel:"RPM CAUTION",240,80,oilHot&&waterHot?14:15,black,true);
+    }else if(complete){
+      rect(155,72,147,32,cyan);
+      txt("WARM UP COMPLETE",228,81,12,black,true);
+    }else if(fault){
+      rect(155,72,147,32,"#292929");
+      txt(faultLabel,228,79,17,white,true);
+    }
+    }
+    const phase=!reduced.matches&&(running||(manual&&clock<stillAt))?Math.floor(arrowTime)%3:-1;
+    if((changed("arrows",caution?signal+phase:"")||repaintGear)&&caution){
+      for(const x of [177,280])rect(x-12,126,24,44,black);
+      for(const x of [177,280])for(let i=0;i<3;i++){
+        const y=127+i*15;
+        const tint=phase===-1||phase===i?signal:severe?"#82201c":"#806500";
+        poly([[x-11,y],[x,y+6],[x+11,y],[x+11,y+6],[x,y+12],[x-11,y+6]],tint);
+      }
+    }
     for(const [i,[label,v]] of [["WTR",s.wtr],["OIL~",s.oil],["ITK",s.itk]].entries()){
-      const y=73+i*61;txt(label,349,y+2,15,gray);txt(Math.round(v),339,y+25,25);txt("C",382,y+35,9,gray)}
+      const val=(i===1&&!valid)||(i===0&&!waterValid)?"--":Math.round(v);
+      const warn=i===0?waterHot:i===1?oilHot:intakeHot;
+      if(!changed(label,val+"/"+warn))continue;
+      const y=73+i*61;rect(303,y,93,58,warn?"#bd111c":black);
+      txt(label,349,y+2,15,warn?white:gray,warn);
+      const color=val==="--"?gray:i===1&&cold?yellow:white;
+      txt(val,339,y+25,25,color,warn);
+      txt("C",382,y+35,9,warn?white:gray)}
+    const markY=showB?Math.max(102,Math.round(218-(bp+1)*118/3)):0;
+    if(changed("meters",s.acc+"/"+s.boost+"/"+markY)){
+    rect(397,72,41,183,black);rect(439,72,41,183,black);
     txt("ACC",417,78,15);txt("REL",459,78,15);
     ctx.strokeStyle=gray;ctx.lineWidth=1;ctx.strokeRect(405.5,99.5,23,119);ctx.strokeRect(443.5,99.5,16,119);
     const h=s.acc*118/100;rect(406,218-h,22,h,cyan);
     const z=218-118/3,end=z-s.boost*118/3;rect(444,Math.min(z,end),15,Math.abs(end-z),cyan);rect(441,z,21,1,white);
+    if(markY){rect(441,markY-2,22,5,black);rect(441,markY-1,22,3,white)}
     for(const [v,y] of [["2",98],["0",z-4],["-1",211]])txt(v,470,y,8,gray);
     txt(s.acc,417,227,15);txt("%",417,246,8,gray);txt(s.boost.toFixed(2),459,229,9);txt("bar",459,246,8,gray);
+    }
     [["BRK REF",s.brake?"ON":"OFF",""],["SPEED",s.speed,"km/h"],["ECU V",s.volts.toFixed(1),"V"]].forEach(([label,v,u],i)=>{
-      const x=i*160;txt(label,x+80,258,9,gray);txt(v,x+72,273,24);txt(u,x+139,286,8,gray)});
-    if(s.demo)txt("STARTUP DEMO",240,307,9,cyan);
-    else{txt("CAN ACTIVE",46,307,8,gray);txt("DATA RX",156,307,8,gray);
-      txt(s.rpm>=6900?"SHIFT":"SHIFT READY",290,307,8,s.rpm>=6900?white:gray);txt("OIL P N/A",421,307,8,gray)}
-    canvas.setAttribute("aria-label", (s.gear ? "Gear "+s.gear : "Estimated neutral")+", "+s.rpm+" RPM, "+s.speed+" km/h");
+      if(!changed(label,v))return;
+      const x=i*160;rect(x+1,256,159,46,black);txt(label,x+80,258,9,gray);txt(v,x+72,273,24);txt(u,x+139,286,8,gray)});
+    const label=boot?"STARTUP DEMO":hot?heatLabel:fault?faultLabel:cold?"WARM UP  "+zone+" RPM":s.rpm>=6900?"SHIFT":"SHIFT READY";
+    if(changed("foot",label+severe+fault)){
+    rect(0,303,480,17,black);
+    if(boot)txt(label,240,307,9,cyan,true);
+    else{
+    txt("CAN ACTIVE",46,307,8,gray);txt(fault?"DATA STALE":"DATA RX",156,307,8,fault?yellow:gray);
+    txt(label,290,307,8,hot||cold?signal:s.rpm>=6900?white:gray);txt("OIL P N/A",421,307,8,gray);
+    }
+    }
+    if(changed("boot",boot)){
+      for(const field of [rpm,oil,wtr,boost,gear,tire,itk,missing,dry,olim,wlim])field.disabled=boot;
+    }
+    oil.disabled=boot||!valid;wtr.disabled=boot||!waterValid;
+    if(changed("tireval",s.temps[0]))el("tireval").textContent=s.temps[0]+" °C";
+    if(changed("itkval",s.itk+"/"+intakeHot))el("itkval").textContent=s.itk+" °C"+(intakeHot?" · Hot":"");
+    if(changed("simOil",valid?s.oil:null))el("oilval").textContent=valid?s.oil+" °C":"--";
+    if(changed("simRpm",s.rpm))el("rpmval").textContent=s.rpm.toLocaleString("en-US")+" RPM";
+    if(changed("simBoost",s.boost))el("boostval").textContent=s.boost.toFixed(2)+" bar";
+    if(changed("simWtr",waterValid?s.wtr:null))el("wtrval").textContent=waterValid?s.wtr+" °C":"--";
+    if(changed("limits",olim.value+"/"+wlim.value)){
+      el("limits").textContent="Demo thresholds · Oil "+olim.value+"°C / Coolant "+wlim.value+"°C";
+      el("olimval").textContent=olim.value+" °C";el("wlimval").textContent=wlim.value+" °C";
+    }
+    const peakText=boot?"Startup · "+n+"/10":"Peak  "+(showR?Math.round(rpmPeak.value).toLocaleString("en-US"):"—")+" RPM  ·  "+(showB?boostPeak.value.toFixed(2):"—")+" bar";
+    if(changed("peaks",peakText))el("peaks").textContent=peakText;
+    const note=hot?(oilHot&&waterHot?"Oil and coolant hot":oilHot?"Oil hot":"Coolant hot"):fault?(!valid&&!waterValid?"Oil and coolant unavailable":!valid?"Oil unavailable":"Coolant unavailable"):cold?(severe?"High RPM":caution?(s.rpm<zone?"Caution":"RPM caution"):"Warming up")+" · "+(caution?"Clear at "+(zone-100).toLocaleString("en-US"):"From "+zone.toLocaleString("en-US"))+" RPM":complete?"Warm-up complete at 85°C":"Shift lamps "+n+"/10";
+    const driving=boot?"Startup sweep":hot||fault||caution?note:!manual&&scene.value==="tires"?"Tire temperature":!manual&&scene.value==="intake"?"Intake temperature":note;
+    if(status.textContent!==driving)status.textContent=driving;
+    canvas.setAttribute("aria-label","Simulated dashboard, "+status.textContent+", Intake "+el("itkval").textContent+", "+s.rpm+" RPM, "+s.boost.toFixed(2)+" bar, "+peakText);
+  }
+  function save(){
+    el("live").textContent=status.textContent+", "+rpm.value+" RPM, Intake "+el("itkval").textContent;
+  }
+  function stop(){
+    cancelAnimationFrame(raf);running=false;lastFrame=null;
+    play.textContent=manual?"Play":"Restart";
+    pause.disabled=manual||elapsed>=duration;
+    pause.textContent=pause.disabled?"Pause":"Resume";
   }
   function tick(time){
-    raf=0;if(!root.isConnected || !running)return;
-    if(lastFrame!==null)elapsed=Math.min(drive[drive.length-1][0],elapsed+Math.max(0,time-lastFrame));
-    lastFrame=time;paint();
-    if(elapsed>=drive[drive.length-1][0]){running=false;pause.disabled=true;status.textContent="Playback complete";return}
+    if(!root.isConnected || (!manual&&!running))return;
+    const dt=lastFrame===null?0:Math.min(100,Math.max(0,time-lastFrame));
+    clock+=dt;
+    if(!manual)elapsed=Math.min(duration,clock);
+    lastFrame=time;
+    if(manual&&clock>=stillAt){lastBand=0;lastFrame=null;paint();return}
+    paint(dt);
+    if(!manual&&elapsed>=duration){stop();save();return}
     raf=requestAnimationFrame(tick);
   }
-  function resume(){running=true;lastFrame=null;pause.disabled=false;pause.textContent="Pause";raf=requestAnimationFrame(tick)}
-  function start(samples,label){
+  function resume(){
     cancelAnimationFrame(raf);
-    drive=samples;
-    elapsed=phaseAt=0;lastBand=0;lit=false;
-    status.textContent=label;
-    paint();resume();
+    manual=false;running=true;clock=elapsed;lastFrame=null;
+    play.textContent="Restart";
+    pause.disabled=false;pause.textContent="Pause";paint();raf=requestAnimationFrame(tick);
   }
-  play.onclick=()=>start(driving,"Driving / 2nd to 4th gear");
-  playNeutral.onclick=()=>start(neutral,"Stationary / estimated neutral");
-  pause.onclick=()=>{if(running){running=false;cancelAnimationFrame(raf);pause.textContent="Resume"}else resume()};
-  paint();
+  function start(){
+    const [from,to]=scenes[scene.value]||scenes.all;
+    drive=sequence();duration=to;elapsed=clock=from;
+    lastBand=0;held=wasAlert=oilHot=waterHot=intakeHot=false;lastCold=null;finishedUntil=0;arrowTime=0;
+    const s=interpolate(from);
+    resetPeaks(s.rpm,(s.map-baro)/100);resume();
+  }
+  play.onclick=start;scene.onchange=start;
+  pause.onclick=()=>{if(running){stop();save()}else if(!pause.disabled)resume()};
+  for(const field of [oil,rpm,missing,wtr,dry,boost,olim,wlim,gear,tire,itk]){
+    field.oninput=()=>{
+      const previousTime=manual?lastFrame:null;
+      manualGear=+gear.value;
+      if(field===olim)oilHot=false;
+      if(field===wlim)waterHot=false;
+      manual=true;stop();lastFrame=previousTime;elapsed=0;stillAt=clock+4000;paint();
+      raf=requestAnimationFrame(tick);
+    };
+    field.onchange=save;
+  }
+
+  scene.value="all";
+  manualGear=3;gear.value="3";oil.value=98;wtr.value=95;
+  boost.value=-.32;rpm.value=3450;itk.value=36;tire.value=46;
+  resetPeaks(3450,-.32);
+  stop();paint();
 })();
 </script>
-</body></html>
+<p><a href="shift-guide.html">Earlier driving and neutral demos</a></p></main></body></html>

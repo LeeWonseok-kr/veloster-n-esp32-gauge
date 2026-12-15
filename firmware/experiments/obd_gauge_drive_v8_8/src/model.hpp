@@ -12,9 +12,12 @@
 namespace gaugev4 {
 namespace model {
 
-// User-selected display origin only. REL is NOT physical/OEM boost pressure.
-// Keep the signed MAP-BARO source and raw observations unchanged.
+// Preserve the original display origin in the older drive experiments.
+#if GAUGE_NO_SLEEP_CEREMONY
+inline constexpr float kBoostDisplayOffsetBar = 0.0f;
+#else
 inline constexpr float kBoostDisplayOffsetBar = 0.60f;
+#endif
 
 struct ReferenceMetadata {
   std::array<bool, 4> tpmsCandidateVisible{};
@@ -26,6 +29,8 @@ struct ReferenceMetadata {
 struct Frame {
   DashboardFrame dashboard{};
   uint8_t shiftLampCount = 0;
+  uint16_t oilZoneRpm = 0;  // Zero means oil temperature unavailable or demo.
+  bool warmingUp() const { return oilZoneRpm > 0 && oilZoneRpm < alerts::kWarmRpm; }
   GearConfidence gearConfidence=GearConfidence::None;
   ReferenceMetadata reference{};
   alerts::DataState dataState = alerts::DataState::Waiting;
@@ -72,9 +77,20 @@ inline Frame buildFrame(const Gauge& gauge, uint32_t now) {
                   static_cast<double>(gauge.sample(ids[index]).value));
   }
 
+#if GAUGE_NO_SLEEP_CEREMONY
+  if (gauge.fresh(0x80, now))
+    frame.oilZoneRpm = alerts::oilZoneStart(gauge.sample(0x80).value);
+#endif
   if (gauge.fresh(0x0c, now)) {
     const float rpm = std::min(8000.0f, std::max(0.0f, gauge.sample(0x0c).value));
-    frame.shiftLampCount = alerts::shiftLampCount(rpm);
+    if (frame.warmingUp() && frame.shift != alerts::ShiftState::Waiting) {
+      if (rpm >= GAUGE_SHIFT_RPM - alerts::kLampLeadRpm[8])
+        frame.shift = alerts::ShiftState::HighCaution;
+      else
+        frame.shift = rpm >= frame.oilZoneRpm ? alerts::ShiftState::Caution : alerts::ShiftState::WarmUp;
+    } else {
+      frame.shiftLampCount = alerts::shiftLampCount(rpm);
+    }
     dashboard.rpmBarPixels = static_cast<uint16_t>(rpm * 480 / 8000);
   }
   if (gauge.pedalPid() && gauge.fresh(gauge.pedalPid(), now)) {

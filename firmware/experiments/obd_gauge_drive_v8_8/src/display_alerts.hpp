@@ -13,7 +13,17 @@ static_assert(GAUGE_SHIFT_RPM >= 0 && GAUGE_SHIFT_RPM <= 8000,
 namespace gaugev4 {
 namespace alerts {
 enum class DataState : uint8_t { Waiting, Receiving, Stale, Off };
-enum class ShiftState : uint8_t { Disabled, Waiting, Ready, Shift };
+enum class ShiftState : uint8_t { Disabled, Waiting, Ready, Shift, WarmUp, Caution, HighCaution };
+
+// Display guide from the racing HUD mockup, in 50 RPM steps.
+inline constexpr uint16_t kWarmRpm = 6000;
+inline uint16_t oilZoneStart(float oilC) {
+  if (!std::isfinite(oilC)) return 0;
+  if (oilC <= 30) return 3200;
+  if (oilC >= 85) return kWarmRpm;
+  const float progress = (oilC - 30) / (85 - 30);
+  return 3200 + 50 * std::lround(progress * (kWarmRpm - 3200) / 50);
+}
 
 inline ShiftState shiftState(float rpm, bool fresh, unsigned threshold=GAUGE_SHIFT_RPM) {
   if (!threshold || threshold>8000) return ShiftState::Disabled;
@@ -40,6 +50,9 @@ inline const char* dataLabel(DataState state) {
 }
 inline const char* shiftLabel(ShiftState state) {
   switch(state) {
+    case ShiftState::WarmUp:return "WARM UP";
+    case ShiftState::HighCaution:
+    case ShiftState::Caution:return "RPM CAUTION";
     case ShiftState::Waiting:return "SHIFT WAIT";
     case ShiftState::Ready:return "SHIFT READY";
     case ShiftState::Shift:return "SHIFT";
